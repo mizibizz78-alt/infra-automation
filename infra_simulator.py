@@ -1,70 +1,95 @@
-import argparse
+import json
+import os
+import subprocess
 from pathlib import Path
 
-from src.config_manager import load, save
-from src.exceptions import ConfigError
-from src.input_handler import collect
-from src.logger import ROOT, configure, log
-from src.provisioner import MockProvisioner, Status
-from src.service_manager import configure_service
+from pydantic import ValidationError
+
+from src.logger import logger, setup_logging
+from src.machine import Machine
+
+ROOT = Path(__file__).resolve().parent
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Simulate machines and plan local Nginx setup"
-    )
-    parser.add_argument(
-        "--config", type=Path, help="JSON input relative to current directory"
-    )
-    parser.add_argument("--debug", action="store_true")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--apply",
-        action="store_true",
-        help="Confirm real Nginx changes on local Linux host",
-    )
-    mode.add_argument("--dry-run", action="store_true", help="Preview only (default)")
-    args = parser.parse_args(argv)
-    target = ROOT / "configs/instances.json"
-    logfile = ROOT / "logs/provisioning.log"
+def get_user_input():
+    machines = []
+    while True:
+        name = input("Enter machine name (or 'done' to finish): ").strip()
+        if name.lower() == "done":
+            return machines
+        if any(machine.name == name.lower() for machine in machines):
+            logger.error("Machine name already used.")
+            continue
+        try:
+            machine = Machine(
+                name=name,
+                os=input("Enter OS (Ubuntu/CentOS): "),
+                cpu=input("Enter CPU (e.g., 2vCPU): "),
+                ram=input("Enter RAM (e.g., 4GB): "),
+            )
+            machines.append(machine)
+        except ValidationError as exc:
+            for error in exc.errors():
+                logger.error("%s: %s", error["loc"][0], error["msg"])
+
+
+def save_instances(machines):
+    path = ROOT / "configs/instances.json"
+    path.parent.mkdir(exist_ok=True)
+    data = [machine.to_dict() for machine in machines]
+    if path.exists():
+        previous = json.loads(path.read_text(encoding="utf-8"))
+        if previous != [] and previous != data:
+            if input("Replace saved machines? [y/N] ").lower() != "y":
+                return False
+    temporary = path.with_suffix(".tmp")
+    with temporary.open("x", encoding="utf-8") as output:
+        json.dump(data, output, indent=4)
+        output.write("\n")
+    temporary.replace(path)
+    logger.info("Saved configs/instances.json")
+    return True
+
+
+def run_setup_script():
+    answer = input("Install or start Nginx on THIS LOCAL LINUX HOST? [y/N] ")
+    script = ROOT / "scripts/setup_nginx.sh"
+    bash = Path(r'C:\Program Files\Git\bin\bash.exe')
+    command = [str(bash) if os.name == 'nt' and bash.exists() else 'bash', script.as_posix()]
+    if answer.strip().lower() == "y":
+        command.append("--confirmed")
     try:
-        configure(logfile, args.debug)
-        log.info("Simulator started")
-        machines = load(args.config.resolve()) if args.config else collect()
-        if not machines:
-            log.warning("No machines requested")
+        result = subprocess.run(command, check=True, capture_output=True,
+                                text=True, timeout=600)
+        logger.info("%s", result.stdout.strip())
+        if result.stderr:
+            logger.warning("%s", result.stderr.strip())
+    except subprocess.CalledProcessError as exc:
+        logger.error("Nginx setup failed (%s): %s %s",
+                     exc.returncode, exc.stdout, exc.stderr)
+        return False
+    return True
+
+
+def main():
+    try:
+        setup_logging()
+        machines = get_user_input()
+        if not machines or not save_instances(machines):
+            logger.info("No changes made.")
             return 0
+
+        logger.info("Simulated provisioning started.")
         for machine in machines:
             machine.log_creation()
-            log.info("%s", machine)
-        replace = False
-        if target.exists() and load(target) != machines:
-            replace = input(f"Replace {target}? Type YES> ") == "YES"
-        save(machines, target, replace=replace)
-        provider = MockProvisioner()
-        results = [provider.provision(machine) for machine in machines]
-        success = sum(result.status == Status.RUNNING for result in results)
-        failed = len(results) - success
-        service = configure_service(args.apply).status if not failed else "SKIPPED"
-        log.info(
-            "Summary requested=%d simulated_running=%d failed=%d service=%s mode=%s config=%s log=%s",
-            len(results),
-            success,
-            failed,
-            service,
-            "apply" if args.apply else "dry-run",
-            target,
-            logfile,
-        )
-        return int(bool(failed) or service != "SUCCESS")
+        logger.info("Simulated provisioning completed.")
+        return 0 if run_setup_script() else 1
     except (EOFError, KeyboardInterrupt):
-        log.warning("Input interrupted")
-        return 130
-    except (ConfigError, OSError) as exc:
-        log.error("%s", exc, exc_info=args.debug)
+        logger.warning("Input cancelled.")
         return 1
-    finally:
-        log.info("Simulator stopped")
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        logger.error("Could not complete setup: %s", exc)
+        return 1
 
 
 if __name__ == "__main__":
