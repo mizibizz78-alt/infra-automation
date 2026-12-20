@@ -1,0 +1,4 @@
+[
+    {"name":"web-server","os":"Ubuntu","cpu":"2vCPU","ram":"4GB"},
+    {"name":"db-server","os":"CentOS","cpu":"4vCPU","ram":"8GB"}
+]
