@@ -1,6 +1,7 @@
 from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator
-from .validator import normalize
+
 from .logger import log
+from .validator import normalize
 
 
 class Machine(BaseModel):

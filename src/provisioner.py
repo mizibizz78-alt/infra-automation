@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 from uuid import uuid4
+
 from .exceptions import ProvisioningError
 from .logger import log
 from .machine import Machine

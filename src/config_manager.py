@@ -1,11 +1,13 @@
 import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+
 from pydantic import TypeAdapter, ValidationError
-from .machine import Machine
-from .logger import log
-from .validator import unique
+
 from .exceptions import ConfigError, DefinitionError
+from .logger import log
+from .machine import Machine
+from .validator import unique
 
 
 def check(items: list[Machine]) -> list[Machine]:

@@ -1,4 +1,5 @@
 import re
+
 from .exceptions import DefinitionError
 
 
@@ -16,7 +17,7 @@ def normalize(field: str, value: object) -> str:
             raise DefinitionError("Choose Ubuntu or CentOS")
         return system
     unit, limit = {"cpu": ("vCPU", 128), "ram": ("GB", 1024)}[field]
-    match = re.fullmatch(rf"([0-9]{{1,10}})\s*(?:{unit})?", text, re.I)
+    match = re.fullmatch(rf"([0-9]{{1,10}})\s*(?:{unit})?", text, re.IGNORECASE)
     if not match or not 1 <= int(match[1]) <= limit:
         raise DefinitionError(f"Expected 1-{limit} {unit} as a whole number")
     return f"{int(match[1])}{unit}"

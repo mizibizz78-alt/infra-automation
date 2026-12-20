@@ -1,7 +1,7 @@
-from .machine import Machine
-from .logger import log
-from .validator import normalize, unique
 from .exceptions import DefinitionError
+from .logger import log
+from .machine import Machine
+from .validator import normalize, unique
 
 
 def collect() -> list[Machine]:

@@ -1,5 +1,6 @@
 import argparse
 from pathlib import Path
+
 from src.config_manager import load, save
 from src.exceptions import ConfigError
 from src.input_handler import collect
@@ -61,9 +62,6 @@ def main(argv: list[str] | None = None) -> int:
         return 130
     except (ConfigError, OSError) as exc:
         log.error("%s", exc, exc_info=args.debug)
-        return 1
-    except Exception:
-        log.critical("Unexpected failure. Use --debug for details", exc_info=args.debug)
         return 1
     finally:
         log.info("Simulator stopped")

@@ -4,8 +4,9 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from .logger import ROOT, log
+
 from .exceptions import ServiceError
+from .logger import ROOT, log
 
 SCRIPT = ROOT / "scripts/setup_nginx.sh"
 
